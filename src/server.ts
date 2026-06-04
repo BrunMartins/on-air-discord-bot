@@ -1,53 +1,62 @@
 import * as Discord from "discord.js";
-import { ClientOptions } from "discord.js";
 import * as dotenv from "dotenv";
 
 dotenv.config();
 
-const client = new Discord.Client({ intents: 384 });
+const client = new Discord.Client({
+  intents: [
+    Discord.GatewayIntentBits.Guilds,
+    Discord.GatewayIntentBits.GuildVoiceStates,
+    Discord.GatewayIntentBits.GuildMembers,
+  ],
+});
 
-client.on("ready", () => {
+async function syncOnAirState(voice: Discord.VoiceState) {
+  const inChannel = voice.channelId !== null;
+  const unmuted = !voice.selfMute && !voice.selfDeaf;
+  const turnOn = inChannel && unmuted;
+  console.log(turnOn ? "on" : "off");
+  try {
+    fetch(
+      new URL(turnOn ? "http://192.168.1.142/on" : "http://192.168.1.142/off"),
+      { method: "GET" },
+    );
+  } catch (error) {
+    console.log(error);
+  }
+}
+
+client.on("ready", async () => {
   console.log("Logged in as ", client.user?.tag ?? "N/A");
-  fetch(new URL("http://192.168.1.90/off"), { method: "GET" });
+
+  for (const [, guild] of client.guilds.cache) {
+    const member = await guild.members
+      .fetch(process.env.BRUNO_ID!)
+      .catch(() => null);
+    if (!member) continue;
+    console.log("Boot voice state: ", {
+      channelId: member.voice.channelId,
+      selfMute: member.voice.selfMute,
+      selfDeaf: member.voice.selfDeaf,
+    });
+    await syncOnAirState(member.voice);
+    break;
+  }
 });
 
 client.on("voiceStateUpdate", async (vcState) => {
-  // console.log("Voice state changed. Here's the current state: ", vcState);
+  if (vcState.id !== process.env.BRUNO_ID) return;
 
-  let turnOn = false;
-  if (vcState.id == process.env.BRUNO_ID) {
-    if (vcState.channelId === null) {
-      if (vcState.sessionId === null) {
-        const channels: any[] = (await vcState.guild.channels.fetch())
-          .filter((channel) => (channel?.type ?? 0) === 2)
-          .map((channel) => channel?.id ?? null)
-          .filter((channel) => channel !== null);
-        let members: any[] = [];
-        for (const channel of channels) {
-          const channelMembers = (
-            (await vcState.guild.channels.fetch(channel))
-              ?.members as unknown as Discord.Collection<
-              string,
-              Discord.GuildMember
-            >
-          ).map((member) => member);
-          members.push(channelMembers);
-        }
-        const found = members
-          .flat()
-          .filter((member) => member !== null)
-          .findIndex((member) => member.id == process.env.BRUNO_ID);
-        turnOn = found !== -1;
-      } else {
-        turnOn = true;
-      }
-    }
+  const member = await vcState.guild.members.fetch(vcState.id);
+  const voice = member.voice;
 
-    console.log(turnOn ? "on" : "off");
-    turnOn
-      ? fetch(new URL("http://192.168.1.90/on"), { method: "GET" })
-      : fetch(new URL("http://192.168.1.90/off"), { method: "GET" });
-  }
+  console.log("Voice state changed. Live state: ", {
+    channelId: voice.channelId,
+    selfMute: voice.selfMute,
+    selfDeaf: voice.selfDeaf,
+  });
+
+  await syncOnAirState(voice);
 });
 
 client.login(process.env.DISCORD_TOKEN);
