@@ -3,6 +3,17 @@ import * as dotenv from "dotenv";
 
 dotenv.config();
 
+function requireEnv(name: string): string {
+  const value = process.env[name];
+  if (!value) throw new Error(`Missing environment variable: ${name}`);
+  return value;
+}
+
+const LIGHT_CONTROLLER_TOKEN = requireEnv("LIGHT_CONTROLLER_TOKEN");
+const LIGHT_CONTROLLER_URL = requireEnv("LIGHT_CONTROLLER_URL");
+const DISCORD_TOKEN = requireEnv("DISCORD_TOKEN");
+const TARGET_USER_ID = requireEnv("TARGET_USER_ID");
+
 const client = new Discord.Client({
   intents: [
     Discord.GatewayIntentBits.Guilds,
@@ -15,12 +26,21 @@ async function syncOnAirState(voice: Discord.VoiceState) {
   const inChannel = voice.channelId !== null;
   const unmuted = !voice.selfMute && !voice.selfDeaf;
   const turnOn = inChannel && unmuted;
-  console.log(turnOn ? "on" : "off");
   try {
-    fetch(
-      new URL(turnOn ? "http://192.168.1.142/on" : "http://192.168.1.142/off"),
-      { method: "GET" },
+    const response = await fetch(
+      new URL(`${LIGHT_CONTROLLER_URL}/${turnOn ? "on" : "off"}`),
+      { 
+        method: "POST",
+        headers: {
+          "X-On-Air-Token": LIGHT_CONTROLLER_TOKEN
+        }
+      },
     );
+
+    if (!response.ok) {
+      throw new Error(`Light controller responded with ${response.status} ${response.statusText} when switching ${turnOn ? "on" : "off"}`);
+    }
+    
   } catch (error) {
     console.log(error);
   }
@@ -31,7 +51,7 @@ client.on("ready", async () => {
 
   for (const [, guild] of client.guilds.cache) {
     const member = await guild.members
-      .fetch(process.env.TARGET_USER_ID!)
+      .fetch(TARGET_USER_ID)
       .catch(() => null);
     if (!member) continue;
     console.log("Boot voice state: ", {
@@ -45,7 +65,7 @@ client.on("ready", async () => {
 });
 
 client.on("voiceStateUpdate", async (vcState) => {
-  if (vcState.id !== process.env.TARGET_USER_ID) return;
+  if (vcState.id !== TARGET_USER_ID) return;
 
   const member = await vcState.guild.members.fetch(vcState.id);
   const voice = member.voice;
@@ -59,4 +79,4 @@ client.on("voiceStateUpdate", async (vcState) => {
   await syncOnAirState(voice);
 });
 
-client.login(process.env.DISCORD_TOKEN);
+client.login(DISCORD_TOKEN);
