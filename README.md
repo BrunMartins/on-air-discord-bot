@@ -2,7 +2,12 @@
 
 Turns an "On Air" sign on when I'm in a Discord voice channel with my mic live, and off when I leave, mute or deafen, so people at home know I'm in a meeting.
 
-The sign is an off-the-shelf On Air light that I retrofitted with an ESP32. The ESP32 runs a small web server on the local network that switches the light, and this bot tells it when to do that.
+The sign is an off-the-shelf On Air light that I retrofitted with an ESP32. The ESP32 runs a small web server on the local network that switches the light, and this bot tells it when to do that. The sign's own button still works too.
+
+## Repository layout
+
+- `src/`: the Discord bot (TypeScript, discord.js)
+- `firmware/`: the ESP32 firmware for the sign (PlatformIO, Arduino framework)
 
 ## How it works
 
@@ -16,9 +21,9 @@ The sign is an off-the-shelf On Air light that I retrofitted with an ESP32. The 
 
 - Node.js 18 or newer (the bot uses the built-in `fetch`)
 - Yarn
-- A light controller on the same network that accepts `POST /on` and `POST /off` and checks the `X-On-Air-Token` header
+- The sign's controller running the firmware in `firmware/` (or anything else on the network that accepts `POST /on` and `POST /off` and checks the `X-On-Air-Token` header)
 
-## Setup
+## Bot setup
 
 1. Create a Discord bot in the [Developer Portal](https://discord.com/developers/applications) and enable the **Server Members** intent.
 2. Invite it to a server you're in.
@@ -31,7 +36,7 @@ The sign is an off-the-shelf On Air light that I retrofitted with an ESP32. The 
    ```
    - `TARGET_USER_ID`: right-click your name in Discord → **Copy User ID** (needs Developer Mode, under Settings → Advanced).
    - `LIGHT_CONTROLLER_URL`: the controller's address, **without a trailing slash**.
-   - `LIGHT_CONTROLLER_TOKEN`: any long random string, e.g. from `openssl rand -hex 16`. The controller must use the same one.
+   - `LIGHT_CONTROLLER_TOKEN`: any long random string, e.g. from `openssl rand -hex 16`. The firmware's `token` must be the same.
 
    The bot checks all four at startup and stops with an error naming any that are missing.
 4. Install and run:
@@ -40,8 +45,41 @@ The sign is an off-the-shelf On Air light that I retrofitted with an ESP32. The 
    yarn start
    ```
 
+## Firmware
+
+The firmware in `firmware/` runs on an ESP32 DevKit v1 inside the sign.
+
+### Wiring
+
+| Pin | Use |
+| --- | --- |
+| GPIO 26 | Drives the sign's light (through a relay or transistor) |
+| GPIO 21 | The sign's button, toggles the light |
+| GPIO 25 | Status LED, blinks while Wi-Fi isn't connected |
+
+### HTTP API
+
+| Request | Token | Result |
+| --- | --- | --- |
+| `POST /on` | required | Turns the light on, returns `{"on":true}` |
+| `POST /off` | required | Turns the light off, returns `{"on":false}` |
+| `GET /status` | not needed | Returns the current state |
+
+A missing or wrong `X-On-Air-Token` header gets `401`. If no token is configured, `/on` and `/off` are refused with `503`, so a missing setting never leaves them open.
+
+### Flashing
+
+1. Install [PlatformIO](https://platformio.org/) (the VS Code extension is the easiest way) and open the `firmware/` folder.
+2. Copy `data/secrets.example.txt` to `data/secrets.txt` and fill in your Wi-Fi details and the token. `secrets.txt` is gitignored.
+3. Build and upload the firmware, then run **Upload Filesystem Image** so the ESP32 gets `secrets.txt`.
+4. Open the serial monitor (115200 baud) to see the IP address it gets. Use that address for `LIGHT_CONTROLLER_URL`, ideally with a DHCP reservation on your router so it doesn't change.
+5. Test it:
+   ```
+   curl -X POST -H "X-On-Air-Token: your-token" http://192.168.1.50/on
+   ```
+
 ## Security
 
-The controller only listens on the local network and every request needs the shared token. Requests go over plain HTTP, so don't expose the controller to the internet.
+The controller only listens on the local network and every switch request needs the shared token. Requests go over plain HTTP, so don't expose the controller to the internet.
 
-Built with TypeScript and discord.js 14.
+Built with TypeScript and discord.js 14 for the bot, and C++ on the Arduino framework with [JLed](https://github.com/jandelgado/jled) for the firmware.
