@@ -31,7 +31,7 @@ client.on("ready", async () => {
 
   for (const [, guild] of client.guilds.cache) {
     const member = await guild.members
-      .fetch(process.env.BRUNO_ID!)
+      .fetch(process.env.TARGET_USER_ID!)
       .catch(() => null);
     if (!member) continue;
     console.log("Boot voice state: ", {
@@ -45,7 +45,7 @@ client.on("ready", async () => {
 });
 
 client.on("voiceStateUpdate", async (vcState) => {
-  if (vcState.id !== process.env.BRUNO_ID) return;
+  if (vcState.id !== process.env.TARGET_USER_ID) return;
 
   const member = await vcState.guild.members.fetch(vcState.id);
   const voice = member.voice;
