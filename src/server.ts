@@ -22,25 +22,32 @@ const client = new Discord.Client({
   ],
 });
 
+// The state last confirmed by the light controller, so voice changes that
+// don't flip it (switching channels, starting a stream) don't send a request.
+let lightIsOn: boolean | null = null;
+
 async function syncOnAirState(voice: Discord.VoiceState) {
   const inChannel = voice.channelId !== null;
   const unmuted = !voice.selfMute && !voice.selfDeaf;
   const turnOn = inChannel && unmuted;
+  if (turnOn === lightIsOn) return;
+
+  const action = turnOn ? "on" : "off";
   try {
-    const response = await fetch(
-      new URL(`${LIGHT_CONTROLLER_URL}/${turnOn ? "on" : "off"}`),
-      { 
-        method: "POST",
-        headers: {
-          "X-On-Air-Token": LIGHT_CONTROLLER_TOKEN
-        }
-      },
-    );
+    const response = await fetch(new URL(`${LIGHT_CONTROLLER_URL}/${action}`), {
+      method: "POST",
+      headers: { "X-On-Air-Token": LIGHT_CONTROLLER_TOKEN },
+      signal: AbortSignal.timeout(5000),
+    });
 
     if (!response.ok) {
-      throw new Error(`Light controller responded with ${response.status} ${response.statusText} when switching ${turnOn ? "on" : "off"}`);
+      throw new Error(
+        `Light controller responded with ${response.status} ${response.statusText} when switching ${action}`,
+      );
     }
-    
+
+    lightIsOn = turnOn;
+    console.log(`Light switched ${action}`);
   } catch (error) {
     console.log(error);
   }
@@ -50,9 +57,7 @@ client.on("ready", async () => {
   console.log("Logged in as ", client.user?.tag ?? "N/A");
 
   for (const [, guild] of client.guilds.cache) {
-    const member = await guild.members
-      .fetch(TARGET_USER_ID)
-      .catch(() => null);
+    const member = await guild.members.fetch(TARGET_USER_ID).catch(() => null);
     if (!member) continue;
     console.log("Boot voice state: ", {
       channelId: member.voice.channelId,
@@ -64,19 +69,16 @@ client.on("ready", async () => {
   }
 });
 
-client.on("voiceStateUpdate", async (vcState) => {
-  if (vcState.id !== TARGET_USER_ID) return;
+client.on("voiceStateUpdate", async (_oldState, newState) => {
+  if (newState.id !== TARGET_USER_ID) return;
 
-  const member = await vcState.guild.members.fetch(vcState.id);
-  const voice = member.voice;
-
-  console.log("Voice state changed. Live state: ", {
-    channelId: voice.channelId,
-    selfMute: voice.selfMute,
-    selfDeaf: voice.selfDeaf,
+  console.log("Voice state changed: ", {
+    channelId: newState.channelId,
+    selfMute: newState.selfMute,
+    selfDeaf: newState.selfDeaf,
   });
 
-  await syncOnAirState(voice);
+  await syncOnAirState(newState);
 });
 
 client.login(DISCORD_TOKEN);
