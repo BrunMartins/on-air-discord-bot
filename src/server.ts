@@ -59,11 +59,6 @@ client.on("ready", async () => {
   for (const [, guild] of client.guilds.cache) {
     const member = await guild.members.fetch(TARGET_USER_ID).catch(() => null);
     if (!member) continue;
-    console.log("Boot voice state: ", {
-      channelId: member.voice.channelId,
-      selfMute: member.voice.selfMute,
-      selfDeaf: member.voice.selfDeaf,
-    });
     await syncOnAirState(member.voice);
     break;
   }
@@ -71,12 +66,6 @@ client.on("ready", async () => {
 
 client.on("voiceStateUpdate", async (_oldState, newState) => {
   if (newState.id !== TARGET_USER_ID) return;
-
-  console.log("Voice state changed: ", {
-    channelId: newState.channelId,
-    selfMute: newState.selfMute,
-    selfDeaf: newState.selfDeaf,
-  });
 
   await syncOnAirState(newState);
 });
