@@ -6,14 +6,21 @@
 //   - GET /status, which returns {"on":true|false}.
 //   - The push button on the sign, which toggles the light on each press.
 //
-// Wi-Fi credentials and the token are read from /secrets.txt on LittleFS at
-// boot (see data/secrets.example.txt).
+// Wi-Fi credentials and the token are compiled in from include/secrets.h,
+// which is gitignored. Copy include/secrets.example.h to create it.
 
 #include <Arduino.h>
-#include <LittleFS.h>
 #include <WebServer.h>
 #include <WiFi.h>
 #include <jled.h>
+
+#if __has_include("secrets.h")
+#include "secrets.h"
+#else
+#error "Missing include/secrets.h: copy include/secrets.example.h and fill it in."
+#endif
+
+static_assert(sizeof(ON_AIR_TOKEN) > 1, "ON_AIR_TOKEN in secrets.h must not be empty");
 
 // --- Pins ---------------------------------------------------------------
 
@@ -22,12 +29,6 @@ const int BUTTON_PIN = 21;      // push button on the sign
 const int STATUS_LED_PIN = 25;  // blinks while Wi-Fi is not connected
 
 const unsigned long BUTTON_DEBOUNCE_MS = 30;
-
-// --- Config (loaded from /secrets.txt) ----------------------------------
-
-static char wifiSsid[64] = "";
-static char wifiPassword[64] = "";
-static char apiToken[65] = "";
 
 // --- State --------------------------------------------------------------
 
@@ -71,59 +72,13 @@ void checkButton() {
   }
 }
 
-// --- Secrets -------------------------------------------------------------
-
-// Reads /secrets.txt: one key=value pair per line, # for comments.
-// Recognised keys: ssid, password, token.
-void loadSecrets() {
-  if (!LittleFS.begin(true)) {
-    Serial.println("LittleFS mount failed");
-    return;
-  }
-
-  File file = LittleFS.open("/secrets.txt", "r");
-  if (!file) {
-    Serial.println("/secrets.txt not found");
-    LittleFS.end();
-    return;
-  }
-
-  while (file.available()) {
-    String line = file.readStringUntil('\n');
-    line.trim();
-    if (line.length() == 0 || line.startsWith("#")) continue;
-
-    int separator = line.indexOf('=');
-    if (separator < 0) continue;
-
-    String key = line.substring(0, separator);
-    String value = line.substring(separator + 1);
-    key.trim();
-    value.trim();
-
-    if (key == "ssid") value.toCharArray(wifiSsid, sizeof(wifiSsid));
-    else if (key == "password") value.toCharArray(wifiPassword, sizeof(wifiPassword));
-    else if (key == "token") value.toCharArray(apiToken, sizeof(apiToken));
-  }
-
-  file.close();
-  LittleFS.end();
-  Serial.println("Secrets loaded");
-}
-
 // --- HTTP ------------------------------------------------------------------
 
 const char* TOKEN_HEADER = "X-On-Air-Token";
 
-// Rejects the request unless it carries the right token. Without a token in
-// /secrets.txt every switch request is rejected, so a missing config can't
-// leave the endpoints open.
+// Rejects the request unless it carries the right token.
 bool isAuthorized() {
-  if (apiToken[0] == '\0') {
-    server.send(503, "text/plain", "No token configured\n");
-    return false;
-  }
-  if (server.header(TOKEN_HEADER) != apiToken) {
+  if (server.header(TOKEN_HEADER) != ON_AIR_TOKEN) {
     server.send(401, "text/plain", "Invalid token\n");
     return false;
   }
@@ -160,19 +115,14 @@ void setup() {
   pinMode(STATUS_LED_PIN, OUTPUT);
   setLight(false);
 
-  loadSecrets();
-  if (apiToken[0] == '\0') {
-    Serial.println("Warning: no token in /secrets.txt, /on and /off will be rejected");
-  }
-
   Serial.print("MAC address: ");
   Serial.println(WiFi.macAddress());
   Serial.print("Connecting to ");
-  Serial.println(wifiSsid);
+  Serial.println(WIFI_SSID);
 
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
-  WiFi.begin(wifiSsid, wifiPassword);
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
 
   pinMode(BUTTON_PIN, INPUT);
   buttonIdleLevel = buttonStableLevel = buttonLastReading = digitalRead(BUTTON_PIN);

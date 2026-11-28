@@ -71,13 +71,13 @@ The sign's LEDs have their own current limiting, so the 220 Ω resistor in paral
 | `POST /off` | required | Turns the light off, returns `{"on":false}` |
 | `GET /status` | not needed | Returns the current state |
 
-A missing or wrong `X-On-Air-Token` header gets `401`. If no token is configured, `/on` and `/off` are refused with `503`, so a missing setting never leaves them open.
+A missing or wrong `X-On-Air-Token` header gets `401`. The token is compiled into the firmware, and the build fails if it's empty.
 
 ### Flashing
 
 1. Install [PlatformIO](https://platformio.org/) (the VS Code extension is the easiest way) and open the `firmware/` folder.
-2. Copy `data/secrets.example.txt` to `data/secrets.txt` and fill in your Wi-Fi details and the token. `secrets.txt` is gitignored.
-3. Build and upload the firmware, then run **Upload Filesystem Image** so the ESP32 gets `secrets.txt`.
+2. Copy `include/secrets.example.h` to `include/secrets.h` and fill in your Wi-Fi details and the token. `secrets.h` is gitignored, and the build stops with a clear error if it's missing.
+3. Build and upload the firmware.
 4. Open the serial monitor (115200 baud) to see the IP address it gets. Use that address for `LIGHT_CONTROLLER_URL`, ideally with a DHCP reservation on your router so it doesn't change.
 5. Test it:
    ```
