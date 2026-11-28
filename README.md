@@ -61,8 +61,6 @@ Everything is powered from the sign's USB-C port (5 V), which also feeds the ESP
 | GPIO 21 | Momentary push button from 5 V, with a 1.6 kΩ pull-down to ground | Toggles the light on each press |
 | GPIO 25 | Green LED with a 1.6 kΩ resistor to ground | Status LED, blinks while Wi-Fi isn't connected |
 
-The sign's LEDs have their own current limiting, so the 220 Ω resistor in parallel with them doesn't limit their current; it just draws about 23 mA while the light is on.
-
 ### HTTP API
 
 | Request | Token | Result |
