@@ -3,4 +3,3 @@
 
 # Real credentials, never commit
 include/secrets.h
-data/
