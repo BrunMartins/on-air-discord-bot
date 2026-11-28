@@ -4,7 +4,7 @@
 //   - POST /on and POST /off, called by the Discord bot. Both need the shared
 //     token in the X-On-Air-Token header.
 //   - GET /status, which returns {"on":true|false}.
-//   - The physical button on the sign, which toggles the light.
+//   - The push button on the sign, which toggles the light on each press.
 //
 // Wi-Fi credentials and the token are read from /secrets.txt on LittleFS at
 // boot (see data/secrets.example.txt).
@@ -21,7 +21,7 @@ const int LIGHT_PIN = 26;       // relay / transistor driving the sign
 const int BUTTON_PIN = 21;      // push button on the sign
 const int STATUS_LED_PIN = 25;  // blinks while Wi-Fi is not connected
 
-const unsigned long BUTTON_DEBOUNCE_MS = 200;
+const unsigned long BUTTON_DEBOUNCE_MS = 30;
 
 // --- Config (loaded from /secrets.txt) ----------------------------------
 
@@ -35,7 +35,13 @@ WebServer server(80);
 auto statusLed = JLed(STATUS_LED_PIN).Blink(500, 500).Forever();
 
 bool lightOn = false;
-volatile bool buttonPressed = false;  // set by the ISR, handled in loop()
+
+// The button is read in loop(). Its resting level is learned at boot, so it
+// works whether the board's resistor pulls the pin up or down.
+int buttonIdleLevel = LOW;
+int buttonStableLevel = LOW;
+int buttonLastReading = LOW;
+unsigned long buttonLastChange = 0;
 
 // --- Light ---------------------------------------------------------------
 
@@ -45,13 +51,24 @@ void setLight(bool on) {
   Serial.printf("Light %s\n", on ? "on" : "off");
 }
 
-void IRAM_ATTR onButtonChange() {
-  static unsigned long lastChange = 0;
+// Toggles the light once per press: when the pin has settled away from its
+// resting level for BUTTON_DEBOUNCE_MS. Releasing the button does nothing.
+void checkButton() {
+  int reading = digitalRead(BUTTON_PIN);
   unsigned long now = millis();
-  if (now - lastChange > BUTTON_DEBOUNCE_MS) {
-    buttonPressed = true;
+
+  if (reading != buttonLastReading) {
+    buttonLastReading = reading;
+    buttonLastChange = now;
+    return;
   }
-  lastChange = now;
+
+  if (now - buttonLastChange < BUTTON_DEBOUNCE_MS || reading == buttonStableLevel) return;
+
+  buttonStableLevel = reading;
+  if (reading != buttonIdleLevel) {
+    setLight(!lightOn);
+  }
 }
 
 // --- Secrets -------------------------------------------------------------
@@ -158,7 +175,7 @@ void setup() {
   WiFi.begin(wifiSsid, wifiPassword);
 
   pinMode(BUTTON_PIN, INPUT);
-  attachInterrupt(digitalPinToInterrupt(BUTTON_PIN), onButtonChange, CHANGE);
+  buttonIdleLevel = buttonStableLevel = buttonLastReading = digitalRead(BUTTON_PIN);
 
   const char* collectedHeaders[] = {TOKEN_HEADER};
   server.collectHeaders(collectedHeaders, 1);
@@ -187,10 +204,7 @@ void loop() {
   }
   if (!connected) statusLed.Update();
 
-  if (buttonPressed) {
-    buttonPressed = false;
-    setLight(!lightOn);
-  }
+  checkButton();
 
   server.handleClient();
 }
