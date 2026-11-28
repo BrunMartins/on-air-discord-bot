@@ -55,8 +55,8 @@ The firmware in `firmware/` runs on an ESP32 DevKit v1 inside the sign.
 
 Everything is powered from the sign's USB-C port (5 V), which also feeds the ESP32's VIN pin.
 
-| Pin | Connected to | Use |
-| --- | --- | --- |
+|   Pin   | Connected to | Use |
+|   ---   | --- | --- |
 | GPIO 26 | Gate of an IRLR2905 logic-level N-channel MOSFET | Switches the sign's LEDs on the low side: their + side is on 5 V and the MOSFET connects their − side to ground |
 | GPIO 21 | Momentary push button from 5 V, with a 1.6 kΩ pull-down to ground | Toggles the light on each press |
 | GPIO 25 | Green LED with a 1.6 kΩ resistor to ground | Status LED, blinks while Wi-Fi isn't connected |
